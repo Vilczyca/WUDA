@@ -1,0 +1,62 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/vilczyca/wuda
+  tag: sha-af545ae
+  pullPolicy: Always
+
+# Wypełnij tylko jeśli pakiet w GHCR pozostaje prywatny:
+# imagePullSecrets:
+#   - name: ghcr-secret
+imagePullSecrets: []
+
+existingSecret: ""
+
+service:
+  port: 80
+  targetPort: 8000
+
+django:
+  # Wartość domyślna tylko do lokalnego dev — na deployu nadpisz przez --set
+  secretKey: "change-me-in-production"
+  # Dowolne dodatkowe zmienne środowiskowe aplikacji (trafiają do ConfigMap)
+  env:
+    DJANGO__DEBUG: "False"
+    DJANGO__ALLOWED_HOSTS: "wuda.local,localhost,127.0.0.1"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+postgresql:
+  enabled: true
+  image: postgres:15
+  auth:
+    database: wuda_db
+    username: wuda_user
+    password: "change-me-db-pass"
+  storage:
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Używane tylko gdy postgresql.enabled ustawisz na false
+externalDatabase:
+  host: ""
+  port: "5432"
+  database: ""
+  username: ""
+  password: ""
+
+ingress:
+  enabled: true
+  className: traefik
+  host: wuda.local
