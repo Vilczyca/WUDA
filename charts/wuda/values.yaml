@@ -2,7 +2,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/vilczyca/wuda
-  tag: sha-af545ae
+  tag: latest
   pullPolicy: Always
 
 # Wypełnij tylko jeśli pakiet w GHCR pozostaje prywatny:
@@ -33,7 +33,7 @@ django:
 
 postgresql:
   enabled: true
-  image: postgres:15
+  image: postgres:17
   auth:
     database: wuda_db
     username: wuda_user
