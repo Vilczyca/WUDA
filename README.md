@@ -1,143 +1,62 @@
-# First steps for a non-Python person 🐍
+# WUDA — Automatyzacja i wdrażanie aplikacji webowej
 
-## 1. Python, Git and Clone Repository
+Projekt pokazuje, jak przygotować, przetestować i uruchomić aplikację internetową w sposób powtarzalny i bezpieczny. Jako przykład służy prosta aplikacja ankietowa napisana w technologii Django, natomiast głównym celem pracy jest zbudowanie wokół niej kompletnego procesu wdrażania.
 
-### Python
+Szczegółowa instrukcja techniczna dla osób chcących uruchomić projekt na własnym komputerze lub serwerze znajduje się w pliku [SETUP.md](./SETUP.md).
 
-Download and install Python from the [official website](https://www.python.org/downloads/).
+## 1. Po co to wszystko?
 
-During installation, make sure to check **Add Python to PATH** if this option is available.
+Jednym z najczęstszych problemów w tworzeniu oprogramowania jest sytuacja, w której program działa bez zarzutu na komputerze autora, ale przestaje działać po przeniesieniu na docelowy serwer. Wynika to zwykle z różnic w wersjach systemu, brakujących bibliotek albo ręcznych błędów przy konfiguracji. Podobnie wygląda kwestia aktualizacji — ręczne wgrywanie zmian na serwer łatwo prowadzi do awarii.
 
-To verify that Python is installed, open a terminal and run:
+W tym projekcie rozwiązaliśmy te problemy w trzech krokach:
 
-```bash
-python --version
+1. **Zamknięcie aplikacji w gotowej paczce.** Zamiast ręcznie instalować wymagane narzędzia na serwerze, pakujemy aplikację wraz z całym jej otoczeniem w jeden kontener Docker. Dzięki temu działa ona dokładnie tak samo na każdym komputerze.
+2. **Automatyczna kontrola jakości.** Każda proponowana zmiana w kodzie jest automatycznie sprawdzana przez zestaw testów i narzędzi weryfikujących poprawność zapisu. Dopiero gdy wszystkie testy przejdą pomyślnie, system sam buduje nową wersję aplikacji.
+3. **Zarządzanie na klastrze serwerów.** Aplikację oraz jej bazę danych uruchamiamy w środowisku Kubernetes za pomocą szablonu Helm. System sam pilnuje, czy aplikacja odpowiada, aktualizuje strukturę bazy danych przed uruchomieniem i potrafi automatycznie przywrócić działanie w razie usterki.
+
+## 2. Jak to działa w praktyce
+
+Poniższy schemat pokazuje całą drogę kodu — od momentu wprowadzenia zmiany przez programistę aż po udostępnienie działającej strony użytkownikowi.
+
+```mermaid
+flowchart LR
+    subgraph CI["Automatyczna kontrola i budowanie — GitHub Actions"]
+        A["Zmiana w kodzie"] --> B["Testy automatyczne i kontrola jakości"]
+        B -->|"po zatwierdzeniu"| C["Zbudowanie gotowej paczki"]
+        C --> D[("Rejestr obrazów GHCR")]
+    end
+
+    subgraph K8S["Środowisko uruchomieniowe — Kubernetes i Helm"]
+        U["Użytkownik"] --> I["Brama sieciowa Traefik"]
+        I --> S["Usługa kierująca ruch"]
+        S --> P["Aplikacja WUDA"]
+        INIT["Sprawdzenie bazy i migracje"] -.->|"przed startem"| P
+        P <--> DB[("Baza PostgreSQL lub baza zewnętrzna")]
+        CFG["Konfiguracja i hasła"] -.-> P
+        CFG -.-> DB
+    end
+
+    D -.->|"pobranie nowej wersji"| P
 ```
 
-### Git
+## 3. Co zostało zrobione
 
-Download and install Git from the [official website](https://git-scm.com/downloads).
+### Etap 1: Pakowanie aplikacji i automatyzacja
 
-### Clone the repository
+* **Powtarzalne środowisko.** Aplikacja korzysta z języka Python 3.14 oraz narzędzia `uv`, które pilnuje spójności wszystkich używanych bibliotek. Zamiast wbudowanego serwera testowego uruchomiliśmy serwer produkcyjny Gunicorn oraz obsługę plików statycznych przez WhiteNoise.
+* **Bezpieczeństwo kontenera.** Program wewnątrz kontenera nie działa z pełnymi uprawnieniami administratora, lecz jako osobny użytkownik systemowy o ograniczonych prawach. W razie ewentualnego błędu bezpieczeństwa ogranicza to pole manewru wewnątrz systemu.
+* **Spójne uruchamianie lokalne.** Za pomocą `docker-compose` można jednym poleceniem uruchomić całą aplikację razem z bazą danych PostgreSQL 17. Aktualizacja struktury bazy danych odbywa się w osobnym, kontrolowanym kroku przed startem samej strony.
+* **Automatyczny potok w GitHub Actions.** Każda propozycja zmiany kodu uruchamia testy jednostkowe na prawdziwej bazie danych, sprawdzenie stylu kodu oraz walidację szablonu wdrożeniowego. Gotowa paczka trafia do rejestru obrazów dopiero po zatwierdzeniu i scaleniu zmian z główną gałęzią projektu.
 
-Download the project code to your computer and navigate into the project folder:
+### Etap 2: Wdrożenie na klaster Kubernetes
 
-```bash
-git clone https://github.com/Vilczyca/WUDA.git
-cd WUDA
-```
+Stworzyliśmy własny szablon wdrożeniowy Helm w katalogu `charts/wuda`, który pozwala jednym poleceniem uruchomić cały system na klastrze K3s. Najważniejsze rozwiązania z tego etapu to:
 
-## 2. Virtual Environment and Dependencies
+* **Oddzielenie konfiguracji od kodu.** Ustawienia aplikacji są przekazywane z zewnątrz przez obiekt `ConfigMap`, więc zmianę parametrów można wprowadzić bez przebudowywania aplikacji. Zmiana konfiguracji automatycznie wymusza bezpieczny restart uruchomionych instancji.
+* **Bezpieczne przechowywanie haseł.** W repozytorium nie ma żadnych prawdziwych haseł ani kluczy szyfrujących. Szablon obsługuje opcję `existingSecret`, która pozwala podpiąć dane dostępowe utworzone wcześniej bezpośrednio na klastrze.
+* **Wybór bazy danych.** Domyślnie szablon uruchamia bazę PostgreSQL 17 bezpośrednio na klastrze i zapisuje jej dane na trwałym dysku, aby nie zniknęły po restarcie. Jednym przełącznikiem można jednak wyłączyć lokalną bazę i podpiąć aplikację do zewnętrznego serwera bazodanowego.
+* **Stabilność i kontrola zasobów.** Aplikacja ma określone limity pamięci i procesora, dzięki czemu pojedynczy błąd nie przeciąży całego serwera. System regularnie sprawdza, czy aplikacja odpowiada na żądania, a przed jej uruchomieniem automatycznie czeka na gotowość bazy i wykonuje migracje.
 
-Think of a virtual environment as an isolated, soundproof box for this specific project. It ensures that the Python libraries we install for this app don't mess up any other applications on your computer.
+### Etap 3: Monitoring i obserwowalność
 
-We use **uv** to manage Python dependencies and the virtual environment.
-
-### What are `pyproject.toml` and `uv.lock`?
-
-- **`pyproject.toml`** contains project configuration and information about the Python libraries the application needs.
-- **`uv.lock`** records the exact versions of dependencies so that the same versions can be installed consistently on different computers.
-
-Both files should be included in the repository. We use these files instead of `requirements.txt`.
-
-### Install uv
-
-Install uv by following the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-
-### Install dependencies
-
-From the project directory, run:
-
-```bash
-uv sync
-```
-
-This installs the project dependencies and prepares the `.venv` virtual environment automatically.
-
-You do not need to activate `.venv` manually. Prefix commands with `uv run` to run them in the project environment, for example:
-
-```bash
-uv run python manage.py check
-```
-
-## 3. Running the Application Locally
-
-### Prepare the database
-
-Run the following command to apply the database migrations:
-
-```bash
-uv run python manage.py migrate
-```
-
-### Start the application
-
-Start application with:
-
-```bash
-uv run python manage.py runserver
-```
-
-**Note**: For local development on Windows, use Django's development server. Docker runs the application using Gunicorn inside a Linux container.
-
-Open your browser and go to:
-
-[http://127.0.0.1:8000/](http://127.0.0.1:8000/)
-
-The application should now be running! If you see a 404 page, everything is okay.
-
-To stop the server, press `Ctrl + C` in the terminal.
-
-**Next time:** Navigate to the project folder and run `uv run python manage.py runserver` again. You don't need to reinstall the dependencies or clone the repository.
-## 4. Running with Docker
-
-Docker lets you run the application in a container without manually installing Python and project dependencies on your computer.
-
-### Install Docker
-
-Download and install [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-
-Make sure Docker Desktop is running before executing Docker commands.
-
-### Build the Docker image
-
-From the project directory, run:
-
-```bash
-docker build -t wuda .
-```
-
-This builds a Docker image named `wuda` using the project's `Dockerfile`.
-
-### Start the application
-
-```bash
-docker run --rm -p 8000:8000 --env-file .env wuda
-```
-
-This starts the application in a container, loads environment variables from `.env`, and makes the application available on port 8000.
-
-Open your browser and go to:
-
-[http://127.0.0.1:8000/](http://127.0.0.1:8000/)
-
-To stop the application, press `Ctrl + C`. The `--rm` option automatically removes the container when it stops.
-
-**Next time:** You don't need to rebuild the image unless the application code, dependencies, or Docker configuration have changed. Simply run:
-
-```bash
-docker run --rm -p 8000:8000 --env-file .env wuda
-```
-
-**Note:** Make sure the `.env` file exists in the project directory and contains the required environment variables. Do not commit this file if it contains secrets.
-
-## Additional tools
-
-### Code linting (Ruff)
-
-Ruff checks Python code for style issues, unused imports, and other common errors.
-
-```bash
-uv run ruff check .
-uv run ruff check . --fix
-```
+Etap w przygotowaniu. W kolejnym kroku system zostanie rozbudowany o zbieranie metryk wydajnościowych oraz centralne logowanie z użyciem narzędzi Prometheus, Grafana i OpenTelemetry.

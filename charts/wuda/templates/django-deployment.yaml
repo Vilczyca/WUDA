@@ -44,7 +44,7 @@ spec:
         - name: migrate
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["python", "manage.py", "migrate", "--noinput"]
+          command: ["python", "migrate_locked.py"]
           envFrom:
             - configMapRef:
                 name: {{ .Release.Name }}-config

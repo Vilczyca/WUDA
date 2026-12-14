@@ -1,7 +1,7 @@
 services:
   migrate:
     build: .
-    command: ["python", "manage.py", "migrate", "--noinput"]
+    command: ["python", "migrate_locked.py"]
     env_file:
       - .env
     depends_on:
