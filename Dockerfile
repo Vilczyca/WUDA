@@ -25,6 +25,9 @@ RUN DJANGO__SECRET_KEY="build-only-not-a-secret" \
     DB__HOST="localhost" \
     python manage.py collectstatic --noinput
 
+RUN groupadd --system appuser && useradd --system --gid appuser appuser
+USER appuser
+
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate && exec gunicorn mysite.wsgi:application --bind 0.0.0.0:8000"]
+CMD ["gunicorn", "mysite.wsgi:application", "--bind", "0.0.0.0:8000"]00"]

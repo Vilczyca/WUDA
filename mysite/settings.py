@@ -92,7 +92,7 @@ WSGI_APPLICATION = 'mysite.wsgi.application'
 
 if env("DB__URL", default=""):
     DATABASES = {
-        "default": env.db_url_config("DB__URL"),
+        "default": env.db("DB__URL"),
     }
 elif env("DB__ENGINE") == "django.db.backends.sqlite3":
     DATABASES = {

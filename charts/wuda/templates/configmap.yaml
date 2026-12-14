@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+  {{- if .Values.postgresql.enabled }}
+  DB__HOST: {{ printf "%s-postgres" .Release.Name | quote }}
+  DB__PORT: "5432"
+  DB__NAME: {{ .Values.postgresql.auth.database | quote }}
+  {{- else }}
+  DB__HOST: {{ .Values.externalDatabase.host | quote }}
+  DB__PORT: {{ .Values.externalDatabase.port | quote }}
+  DB__NAME: {{ .Values.externalDatabase.database | quote }}
+  {{- end }}
+  {{- range $key, $val := .Values.django.env }}
+  {{ $key }}: {{ $val | quote }}
+  {{- end }}
